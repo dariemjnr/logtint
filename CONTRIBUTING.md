@@ -34,6 +34,16 @@ on Linux (gcc and clang) and macOS, plus the sanitizer build.
 | `tests/unit.c` | Unit tests for the modules above |
 | `tests/cli.sh` | End-to-end tests of the binary |
 | `man/logtint.1` | Man page |
+| `docs/demo/render.py` | Makes `docs/demo.gif` from real logtint output |
+
+## Updating the demo GIF
+
+When output changes, rebuild the GIF at the top of the README. It needs
+Python 3, Pillow and the DejaVu Sans Mono font:
+
+```sh
+make && python3 docs/demo/render.py ./logtint docs/demo.gif
+```
 
 ## Style
 

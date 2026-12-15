@@ -4,14 +4,10 @@
 each line by its level and filters lines by keyword or level. It is written in
 plain C99 with no dependencies beyond a POSIX system.
 
-```
-$ logtint -f -l warn /var/log/app.log
-2026-12-15 09:00:02 WARN cache is cold
-2026-12-15 09:00:03 ERROR database timeout
-    at db_connect (db.c:42)
-```
+![logtint following a log, showing only warnings, and highlighting a keyword](docs/demo.gif)
 
-Here the warning prints in yellow, and the error and its stack trace in red.
+Warnings show in yellow, errors and their stack traces in red, and words you
+search for are highlighted.
 
 ## Features
 

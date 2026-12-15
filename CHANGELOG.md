@@ -6,6 +6,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Demo GIF at the top of the README, and the script that makes it.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
