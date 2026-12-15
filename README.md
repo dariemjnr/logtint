@@ -1,0 +1,131 @@
+# logtint
+
+`logtint` is a small terminal tool that prints and follows log files, colors
+each line by its level and filters lines by keyword or level. It is written in
+plain C99 with no dependencies beyond a POSIX system.
+
+```
+$ logtint -f -l warn /var/log/app.log
+2026-12-15 09:00:02 WARN cache is cold
+2026-12-15 09:00:03 ERROR database timeout
+    at db_connect (db.c:42)
+```
+
+Here the warning prints in yellow, and the error and its stack trace in red.
+
+## Features
+
+- Colors lines by level: fatal, error, warn, notice, info, debug and trace.
+- Follows files as they grow (`-f`), and keeps going when a file is truncated
+  or rotated.
+- Shows only lines with certain words (`-e`), hides lines with others (`-x`),
+  and highlights the matched words.
+- Shows only lines at or above a level (`-l warn`). Indented lines such as
+  stack trace frames stay with the entry they belong to.
+- Reads several files at once, naming each line's file, or reads a pipe.
+- Turns color off when the output isn't a terminal, and honors
+  [`NO_COLOR`](https://no-color.org/).
+
+## Build and install
+
+You need a C99 compiler and GNU make. logtint builds on Linux and macOS.
+
+```sh
+make
+make test                         # unit and command-line tests
+sudo make install                 # installs to /usr/local
+make install PREFIX=$HOME/.local  # or install for yourself only
+```
+
+`make install` copies the `logtint` binary and its man page. `make uninstall`
+removes them. `DESTDIR` is supported for packaging.
+
+## Usage
+
+```
+logtint [OPTION]... [FILE]...
+```
+
+With no file, or when the file is `-`, logtint reads standard input.
+
+| Option | What it does |
+| --- | --- |
+| `-f`, `--follow` | Keep reading as the files grow, like `tail -f` |
+| `-n`, `--lines=N` | Start at the last N lines (default: whole file, or 10 with `-f`) |
+| `-e`, `--match=WORD` | Show only lines containing WORD; repeat for "any of these" |
+| `-x`, `--exclude=WORD` | Hide lines containing WORD; may be repeated |
+| `-i`, `--ignore-case` | Match words regardless of case |
+| `-l`, `--level=LEVEL` | Show only LEVEL or more severe: trace, debug, info, notice, warn, error, fatal |
+| `--color[=WHEN]` | `auto` (default), `always` or `never` |
+| `-s`, `--sleep-interval=S` | With `-f`, check files every S seconds (default 0.25) |
+| `-q`, `--quiet` | Never put the file name in front of lines |
+| `-h`, `--help` | Show help |
+| `-V`, `--version` | Show the version |
+
+### Examples
+
+Follow an application log and see only problems:
+
+```sh
+logtint -f -l warn /var/log/app.log
+```
+
+Watch two services side by side; each line starts with its file name:
+
+```sh
+logtint -f api.log worker.log
+```
+
+Color the output of another program, keep timeouts and hide health checks:
+
+```sh
+journalctl -f | logtint -e timeout -x healthcheck
+```
+
+Page through a colored log:
+
+```sh
+logtint --color=always app.log | less -R
+```
+
+### How levels are found
+
+The level of a line is the first whole word in it, in any case, that names a
+level:
+
+| Level | Words | Color |
+| --- | --- | --- |
+| fatal | FATAL, CRIT, CRITICAL, ALERT, EMERG, PANIC | bold red |
+| error | ERROR, ERR | red |
+| warn | WARN, WARNING | yellow |
+| notice | NOTICE | cyan |
+| info | INFO | green |
+| debug | DEBUG, DBG | blue |
+| trace | TRACE | dim |
+
+So `[WARN]`, `level=warning`, `<error>` and `E: error:` are all recognized,
+while `ValueError` and `error_count` are not. A line without a level that
+starts with a space or tab takes the level of the line above it.
+
+## Exit status
+
+`0` on success, `1` when a file could not be read, `2` for a usage error.
+
+## Limitations
+
+These are known gaps in version 0.1, and good places to start contributing:
+
+- `-n` only applies to files. Input from a pipe is always printed in full.
+- Keywords are plain text; there are no regular expressions yet.
+- A file that doesn't exist when logtint starts is skipped rather than waited
+  for (like `tail -F --retry`).
+- Level words are fixed; there is no config file for custom formats.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and send changes.
+
+## License
+
+logtint is released under the [MIT License](LICENSE).

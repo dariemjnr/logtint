@@ -1,0 +1,190 @@
+#!/bin/sh
+# Command-line tests for logtint. Usage: sh tests/cli.sh ./logtint
+# SPDX-License-Identifier: MIT
+
+set -u
+
+LOGTINT=${1:-./logtint}
+case $LOGTINT in
+/*) ;;
+*) LOGTINT=$(pwd)/$LOGTINT ;;
+esac
+
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/logtint-cli.XXXXXX") || exit 1
+FOLLOW_PID=
+cleanup() {
+	[ -n "$FOLLOW_PID" ] && kill "$FOLLOW_PID" 2>/dev/null
+	rm -rf "$TMP"
+}
+trap cleanup EXIT INT TERM
+
+pass=0
+fail=0
+ESC=$(printf '\033')
+
+ok() { pass=$((pass + 1)); }
+not_ok() {
+	fail=$((fail + 1))
+	echo "FAIL: $1" >&2
+	shift
+	for line in "$@"; do echo "  $line" >&2; done
+}
+
+# expect NAME EXPECTED_OUTPUT COMMAND...
+expect() {
+	name=$1
+	want=$2
+	shift 2
+	got=$("$@" 2>"$TMP/stderr")
+	if [ "$got" = "$want" ]; then ok; else
+		not_ok "$name" "want: $want" "got:  $got" "stderr: $(cat "$TMP/stderr")"
+	fi
+}
+
+# expect_status NAME STATUS COMMAND...
+expect_status() {
+	name=$1
+	want=$2
+	shift 2
+	"$@" >/dev/null 2>&1
+	got=$?
+	if [ "$got" -eq "$want" ]; then ok; else
+		not_ok "$name" "want exit $want, got $got"
+	fi
+}
+
+# wait_for FILE TEXT: wait up to about 5 seconds for TEXT to appear in FILE.
+wait_for() {
+	i=0
+	while [ $i -lt 100 ]; do
+		grep -q -- "$2" "$1" 2>/dev/null && return 0
+		sleep 0.05
+		i=$((i + 1))
+	done
+	return 1
+}
+
+cd "$TMP" || exit 1
+
+cat > app.log <<'LOG'
+2026-12-15 09:00:00 INFO server started
+2026-12-15 09:00:01 DEBUG loading config
+2026-12-15 09:00:02 WARN cache is cold
+2026-12-15 09:00:03 ERROR database timeout
+    at db_connect (db.c:42)
+    at main (main.c:10)
+2026-12-15 09:00:04 INFO healthcheck ok
+plain line without a level
+LOG
+
+# --- plain output -------------------------------------------------------
+expect "no color when output is not a terminal" "$(cat app.log)" \
+	"$LOGTINT" app.log
+expect "--color=never" "$(cat app.log)" "$LOGTINT" --color=never app.log
+expect "reads standard input" "$(cat app.log)" sh -c "\"$LOGTINT\" < app.log"
+expect "reads - as standard input" "$(cat app.log)" sh -c "cat app.log | \"$LOGTINT\" -"
+
+# --- color --------------------------------------------------------------
+printf 'ERROR boom\n' > one.log
+expect "--color=always colors by level" "${ESC}[31mERROR boom${ESC}[0m" \
+	"$LOGTINT" --color=always one.log
+expect "--color alone means always" "${ESC}[31mERROR boom${ESC}[0m" \
+	"$LOGTINT" --color one.log
+expect "NO_COLOR does not override --color=always" "${ESC}[31mERROR boom${ESC}[0m" \
+	env NO_COLOR=1 "$LOGTINT" --color=always one.log
+expect "keyword is highlighted" "${ESC}[31mERROR ${ESC}[7mboom${ESC}[27m${ESC}[0m" \
+	"$LOGTINT" --color=always -e boom one.log
+
+# --- filters ------------------------------------------------------------
+expect "-e keeps matching lines" \
+"2026-12-15 09:00:03 ERROR database timeout
+2026-12-15 09:00:04 INFO healthcheck ok" \
+	"$LOGTINT" -e database -e healthcheck app.log
+expect "-x hides matching lines" "$(grep -v ' at ' app.log)" \
+	"$LOGTINT" -x " at " app.log
+expect "-i ignores case" "2026-12-15 09:00:02 WARN cache is cold" \
+	"$LOGTINT" -i -e CACHE app.log
+expect "match is case-sensitive by default" "" "$LOGTINT" -e CACHE app.log
+expect "-l warn keeps warnings, errors and their stack trace" \
+"2026-12-15 09:00:02 WARN cache is cold
+2026-12-15 09:00:03 ERROR database timeout
+    at db_connect (db.c:42)
+    at main (main.c:10)" \
+	"$LOGTINT" -l warn app.log
+expect "-l error" "$(sed -n '4,6p' app.log)" "$LOGTINT" --level=ERROR app.log
+
+# --- lines --------------------------------------------------------------
+expect "-n 2" "$(tail -n 2 app.log)" "$LOGTINT" -n 2 app.log
+expect "-n 0" "" "$LOGTINT" -n 0 app.log
+expect "-n larger than the file" "$(cat app.log)" "$LOGTINT" -n 100 app.log
+printf 'first\nlast without newline' > partial.log
+expect "prints a last line without a newline" "first
+last without newline" "$LOGTINT" partial.log
+printf 'ERROR crlf\r\nINFO ok\r\n' > crlf.log
+expect "strips carriage returns" "${ESC}[31mERROR crlf${ESC}[0m
+${ESC}[32mINFO ok${ESC}[0m" "$LOGTINT" --color=always crlf.log
+
+# --- several files ------------------------------------------------------
+printf 'INFO b1\n' > b.log
+expect "prefixes lines with the file name" "one.log: ERROR boom
+b.log: INFO b1" "$LOGTINT" one.log b.log
+expect "-q drops the prefix" "ERROR boom
+INFO b1" "$LOGTINT" -q one.log b.log
+
+# --- errors -------------------------------------------------------------
+expect_status "missing file exits 1" 1 "$LOGTINT" missing.log
+expect "missing file does not stop the others" "b.log: INFO b1" \
+	"$LOGTINT" missing.log b.log
+expect_status "unknown level exits 2" 2 "$LOGTINT" -l loud app.log
+expect_status "bad -n exits 2" 2 "$LOGTINT" -n -3 app.log
+expect_status "bad --color exits 2" 2 "$LOGTINT" --color=sometimes app.log
+expect_status "empty -e exits 2" 2 "$LOGTINT" -e "" app.log
+expect_status "unknown option exits 2" 2 "$LOGTINT" --bogus app.log
+expect_status "--help exits 0" 0 "$LOGTINT" --help
+expect "--version" "logtint 0.1.0" "$LOGTINT" --version
+
+# --- follow -------------------------------------------------------------
+printf 'INFO old 1\nINFO old 2\nINFO old 3\n' > live.log
+"$LOGTINT" -f -n 1 -s 0.05 live.log > follow.out 2> follow.err &
+FOLLOW_PID=$!
+
+if wait_for follow.out "old 3"; then ok; else not_ok "follow prints the last line"; fi
+if grep -q "old 2" follow.out; then not_ok "follow -n 1 printed too much"; else ok; fi
+
+printf 'WARN new line\n' >> live.log
+if wait_for follow.out "new line"; then ok; else not_ok "follow prints appended lines"; fi
+
+printf 'ERROR half' >> live.log
+sleep 0.3
+if grep -q "half" follow.out; then not_ok "follow printed half a line"; else ok; fi
+printf ' done\n' >> live.log
+if wait_for follow.out "ERROR half done"; then ok; else not_ok "follow joins a line written in two parts"; fi
+
+: > live.log
+printf 'INFO after truncate\n' >> live.log
+if wait_for follow.out "after truncate"; then ok; else
+	not_ok "follow notices truncation" "$(cat follow.err)"
+fi
+if wait_for follow.err "truncated"; then ok; else not_ok "truncation is reported"; fi
+
+mv live.log live.log.1
+printf 'INFO last words of old file\n' >> live.log.1
+printf 'INFO in the new file\n' > live.log
+if wait_for follow.out "in the new file"; then ok; else
+	not_ok "follow notices rotation" "$(cat follow.err)"
+fi
+if grep -q "last words of old file" follow.out; then ok; else
+	not_ok "follow finishes the old file before switching"
+fi
+if wait_for follow.err "replaced"; then ok; else not_ok "rotation is reported"; fi
+
+kill "$FOLLOW_PID" 2>/dev/null
+wait "$FOLLOW_PID" 2>/dev/null
+FOLLOW_PID=
+
+# Following a pipe stops when the pipe closes.
+expect "follow ends with its pipe" "INFO piped" \
+	sh -c "printf 'INFO piped\n' | \"$LOGTINT\" -f -s 0.05"
+
+echo "cli: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

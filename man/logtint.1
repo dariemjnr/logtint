@@ -1,0 +1,114 @@
+.TH LOGTINT 1 "December 2026" "logtint 0.1.0" "User Commands"
+.SH NAME
+logtint \- print and follow log files, colored by level and filtered by keyword
+.SH SYNOPSIS
+.B logtint
+[\fIOPTION\fR]... [\fIFILE\fR]...
+.SH DESCRIPTION
+.B logtint
+prints each
+.I FILE
+with every line colored by its log level, and can hide lines by keyword or
+level. With
+.BR \-f ,
+it keeps reading as the files grow, like
+.BR "tail \-f" .
+With no
+.IR FILE ,
+or when
+.I FILE
+is
+.BR \- ,
+it reads standard input.
+.PP
+The level of a line is the first whole word in it, in any case, that names a
+level: TRACE; DEBUG or DBG; INFO; NOTICE; WARN or WARNING; ERR or ERROR;
+FATAL, CRIT, CRITICAL, ALERT, EMERG or PANIC (all shown as fatal).
+A line with no level that starts with a space or a tab, such as a stack trace
+frame, takes the level of the line above it.
+.SH OPTIONS
+.TP
+.BR \-f ", " \-\-follow
+Keep reading as the files grow. When a file is truncated, read it again from
+the start. When a file is replaced, as log rotation does, finish the old file
+and then follow the new one. Standard input is read until it closes.
+.TP
+.BR \-n ", " \-\-lines =\fIN\fR
+Start at the last
+.I N
+lines of each file. The default is the whole file, or the last 10 lines with
+.BR \-\-follow .
+Standard input from a pipe is always read in full.
+.TP
+.BR \-e ", " \-\-match =\fIWORD\fR
+Show only lines that contain
+.IR WORD .
+Give it more than once to show lines that contain any of the words.
+With color on, each match is shown in reverse video.
+.TP
+.BR \-x ", " \-\-exclude =\fIWORD\fR
+Hide lines that contain
+.IR WORD .
+May be given more than once.
+.TP
+.BR \-i ", " \-\-ignore\-case
+Match words without regard to case (ASCII letters only).
+.TP
+.BR \-l ", " \-\-level =\fILEVEL\fR
+Show only lines at
+.I LEVEL
+or more severe: trace, debug, info, notice, warn, error or fatal.
+Lines with no level are hidden.
+.TP
+.BR \-\-color [=\fIWHEN\fR]
+Color the output:
+.BR auto " (the default), " always " or " never .
+.B \-\-color
+alone means always.
+.TP
+.BR \-s ", " \-\-sleep\-interval =\fISECONDS\fR
+With
+.BR \-\-follow ,
+check the files every
+.I SECONDS
+(default 0.25; fractions are allowed).
+.TP
+.BR \-q ", " \-\-quiet
+Never put the file name in front of lines. By default the name is shown when
+more than one input is given.
+.TP
+.BR \-h ", " \-\-help
+Show a summary of the options and exit.
+.TP
+.BR \-V ", " \-\-version
+Show the version and exit.
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+When set and not empty, turns color off unless
+.B \-\-color=always
+is given.
+.TP
+.B TERM
+When it is
+.BR dumb ,
+color is off unless
+.B \-\-color=always
+is given.
+.SH EXIT STATUS
+0 on success, 1 when a file could not be read or output failed, 2 for a
+usage error.
+.SH EXAMPLES
+.TP
+.B logtint /var/log/app.log
+Print the file with colors.
+.TP
+.B logtint \-f \-l warn /var/log/app.log
+Follow the file, showing only warnings and worse.
+.TP
+.B journalctl \-f | logtint \-e timeout \-x healthcheck
+Color a stream, showing only lines with "timeout" and hiding health checks.
+.SH SEE ALSO
+.BR tail (1),
+.BR grep (1),
+.BR less (1)

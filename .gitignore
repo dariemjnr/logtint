@@ -1,0 +1,4 @@
+/logtint
+/tests/unit
+*.o
+*.dSYM/
