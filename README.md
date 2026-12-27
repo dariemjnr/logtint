@@ -58,6 +58,10 @@ With no file, or when the file is `-`, logtint reads standard input.
 | `-h`, `--help` | Show help |
 | `-V`, `--version` | Show the version |
 
+For non-seekable input such as a pipe, an explicit `-n N` keeps the tail
+in memory until end of input, then applies the filters. With `-f`, pipes
+stream from the beginning instead of waiting for the input to close.
+
 ### Examples
 
 Follow an application log and see only problems:
@@ -111,7 +115,6 @@ starts with a space or tab takes the level of the line above it.
 
 These are known gaps in version 0.1, and good places to start contributing:
 
-- `-n` only applies to files. Input from a pipe is always printed in full.
 - Keywords are plain text; there are no regular expressions yet.
 - A file that doesn't exist when logtint starts is skipped rather than waited
   for (like `tail -F --retry`).

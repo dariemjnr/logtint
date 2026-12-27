@@ -117,9 +117,28 @@ expect "-l error" "$(sed -n '4,6p' app.log)" "$LOGTINT" --level=ERROR app.log
 expect "-n 2" "$(tail -n 2 app.log)" "$LOGTINT" -n 2 app.log
 expect "-n 0" "" "$LOGTINT" -n 0 app.log
 expect "-n larger than the file" "$(cat app.log)" "$LOGTINT" -n 100 app.log
+# A real pipe (not a regular file redirected to stdin) cannot seek.
+pipe_app() { cat app.log | "$LOGTINT" "$@"; }
+expect "-n 2 selects the last two piped lines" "$(tail -n 2 app.log)" pipe_app -n 2
+expect "-n 0 on a pipe" "" pipe_app -n 0
+expect "-n larger than piped input" "$(cat app.log)" pipe_app -n 100
+expect "apply filters after selecting the tail" "" pipe_app -n 2 -l error
+expect "retain levels of selected continuation lines" "$(sed -n '4,6p' app.log)" \
+	pipe_app -n 5 -l error
 printf 'first\nlast without newline' > partial.log
 expect "prints a last line without a newline" "first
 last without newline" "$LOGTINT" partial.log
+pipe_partial() { cat partial.log | "$LOGTINT" "$@"; }
+expect "count an unterminated piped line" "last without newline" pipe_partial -n 1
+# Verify blank lines byte-for-byte (command substitution strips final newlines).
+printf 'discard\nkeep\n\n' | "$LOGTINT" -n 2 > actual
+printf 'keep\n\n' > expected
+if cmp -s expected actual; then ok; else not_ok "trailing blank line"; fi
+# More than one read of input: a retained line can cross a block boundary.
+awk 'BEGIN { for (i=1; i<=20000; i++) print "old"; for (i=1; i<=80000; i++) printf "a"; print ""; print "last" }' > long.log
+cat long.log | "$LOGTINT" -n 2 > actual
+tail -n 2 long.log > expected
+if cmp -s expected actual; then ok; else not_ok "multi-block piped tail"; fi
 printf 'ERROR crlf\r\nINFO ok\r\n' > crlf.log
 expect "strips carriage returns" "${ESC}[31mERROR crlf${ESC}[0m
 ${ESC}[32mINFO ok${ESC}[0m" "$LOGTINT" --color=always crlf.log
@@ -182,6 +201,7 @@ kill "$FOLLOW_PID" 2>/dev/null
 wait "$FOLLOW_PID" 2>/dev/null
 FOLLOW_PID=
 
+expect "follow does not queue the tail of a pipe" "$(cat app.log)" pipe_app -f -n 1
 # Following a pipe stops when the pipe closes.
 expect "follow ends with its pipe" "INFO piped" \
 	sh -c "printf 'INFO piped\n' | \"$LOGTINT\" -f -s 0.05"
