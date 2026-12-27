@@ -38,7 +38,10 @@ Start at the last
 .I N
 lines of each file. The default is the whole file, or the last 10 lines with
 .BR \-\-follow .
-Standard input from a pipe is always read in full.
+On a pipe, an explicit line count buffers the tail until the input closes,
+before applying any filters. With
+.BR \-f ,
+pipes are read in full as data arrives.
 .TP
 .BR \-e ", " \-\-match =\fIWORD\fR
 Show only lines that contain

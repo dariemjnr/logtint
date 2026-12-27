@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `-n` selects the last N lines from a pipe when not following.
 - Demo GIF at the top of the README, and the script that makes it.
 
 ## [0.1.0] - 2026-12-15

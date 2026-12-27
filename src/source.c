@@ -86,6 +86,7 @@ int lt_source_open(struct lt_source *src, long lines)
 	if (remember_identity(src) != 0)
 		goto fail;
 	src->pos = 0;
+	src->lines = lines;
 	if (src->regular && lines >= 0) {
 		struct stat st;
 		off_t off;
@@ -180,6 +181,70 @@ static int consume(struct lt_source *src, const struct lt_output *o,
 	return 0;
 }
 
+/* A non-followed pipe cannot seek back at EOF. Keep its last N raw lines
+ * in read-sized chunks; only then pass them through the normal filters. */
+struct tail_block {
+	struct tail_block *next;
+	size_t len;
+	char bytes[];
+};
+
+struct pipe_tail {
+	struct tail_block *first, *last;
+	size_t start; /* first live byte in the first block */
+	unsigned long limit, newlines;
+};
+
+static void drop_block(struct pipe_tail *t)
+{
+	struct tail_block *b = t->first;
+
+	t->first = b->next;
+	if (!t->first)
+		t->last = NULL;
+	t->start = 0;
+	free(b);
+}
+
+static int keep_block(struct pipe_tail *t, const char *buf, size_t len)
+{
+	struct tail_block *b;
+	size_t i;
+
+	if (!t->limit)
+		return 0;
+	b = malloc(sizeof(*b) + len);
+	if (!b)
+		return -1;
+	b->len = len;
+	b->next = NULL;
+	memcpy(b->bytes, buf, len);
+	for (i = 0; i < len; i++)
+		if (buf[i] == '\n')
+			t->newlines++;
+	if (t->last)
+		t->last->next = b;
+	else
+		t->first = b;
+	t->last = b;
+	/* A nonempty line after the last newline already counts toward N. */
+	while (t->newlines + (buf[len - 1] != '\n') > t->limit) {
+		const char *nl;
+
+		b = t->first;
+		nl = memchr(b->bytes + t->start, '\n', b->len - t->start);
+		if (nl) {
+			t->start = (size_t)(nl - b->bytes) + 1;
+			t->newlines--;
+		} else {
+			t->start = b->len;
+		}
+		if (t->start == b->len)
+			drop_block(t);
+	}
+	return 0;
+}
+
 /* For pipes and terminals in follow mode: is there something to read? */
 static int ready(int fd)
 {
@@ -195,7 +260,8 @@ static int ready(int fd)
 	return r > 0;
 }
 
-int lt_source_read(struct lt_source *src, const struct lt_output *o, int block)
+static int read_source(struct lt_source *src, const struct lt_output *o, int block,
+		       struct pipe_tail *tail)
 {
 	static char chunk[READ_CHUNK];
 
@@ -231,9 +297,32 @@ int lt_source_read(struct lt_source *src, const struct lt_output *o, int block)
 			return 0;
 		}
 		src->pos += n;
-		if (consume(src, o, chunk, (size_t)n) != 0)
+		if (tail ? keep_block(tail, chunk, (size_t)n) != 0
+			 : consume(src, o, chunk, (size_t)n) != 0)
 			return -1;
 	}
+}
+
+int lt_source_read(struct lt_source *src, const struct lt_output *o, int block)
+{
+	struct pipe_tail tail = { 0 };
+	int ret, saved;
+
+	if (!block || src->regular || src->lines < 0)
+		return read_source(src, o, block, NULL);
+
+	tail.limit = (unsigned long)src->lines;
+	ret = read_source(src, o, block, &tail);
+	while (tail.first) {
+		struct tail_block *b = tail.first;
+
+		if (ret == 0)
+			ret = consume(src, o, b->bytes + tail.start, b->len - tail.start);
+		saved = errno;
+		drop_block(&tail);
+		errno = saved;
+	}
+	return ret;
 }
 
 void lt_source_flush(struct lt_source *src, const struct lt_output *o)

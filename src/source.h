@@ -26,6 +26,7 @@ struct lt_source {
 	const char *label;     /* name shown in prefixes and messages */
 	int fd;                /* -1 when not open */
 	int regular;           /* a regular file, so it can be seeked and polled */
+	long lines;            /* requested tail length; negative for the whole input */
 	int done;              /* end of a non-regular input was reached */
 	dev_t dev;
 	ino_t ino;
