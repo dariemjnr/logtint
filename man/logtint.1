@@ -92,12 +92,25 @@ When set and not empty, turns color off unless
 .B \-\-color=always
 is given.
 .TP
+.B FORCE_COLOR
+When not empty (even
+.BR 0 ),
+turns color on in auto mode unless
+.B NO_COLOR
+is non-empty. This also applies when output is piped.
+.TP
+.B CLICOLOR_FORCE
+Like
+.BR FORCE_COLOR ,
+but the value
+.B 0
+does not force color.
+.TP
 .B TERM
-When it is
-.BR dumb ,
-color is off unless
-.B \-\-color=always
-is given.
+Without a color override, color requires a terminal and
+.B TERM
+must not be
+.BR dumb .
 .SH EXIT STATUS
 0 on success, 1 when a file could not be read or output failed, 2 for a
 usage error.

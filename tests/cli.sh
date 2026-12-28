@@ -4,6 +4,9 @@
 
 set -u
 
+# Color tests set these explicitly; a developer or CI may export any of them.
+unset NO_COLOR FORCE_COLOR CLICOLOR_FORCE
+
 LOGTINT=${1:-./logtint}
 case $LOGTINT in
 /*) ;;
@@ -92,6 +95,25 @@ expect "--color alone means always" "${ESC}[31mERROR boom${ESC}[0m" \
 	"$LOGTINT" --color one.log
 expect "NO_COLOR does not override --color=always" "${ESC}[31mERROR boom${ESC}[0m" \
 	env NO_COLOR=1 "$LOGTINT" --color=always one.log
+red_error="${ESC}[31mERROR boom${ESC}[0m"
+expect "FORCE_COLOR enables colors in a pipe" "$red_error" \
+	env FORCE_COLOR=1 "$LOGTINT" one.log
+expect "even FORCE_COLOR=0 is non-empty" "$red_error" \
+	env FORCE_COLOR=0 "$LOGTINT" --color=auto one.log
+expect "CLICOLOR_FORCE enables colors with TERM=dumb" "$red_error" \
+	env CLICOLOR_FORCE=1 TERM=dumb "$LOGTINT" one.log
+expect "empty color variables do not force a pipe" "ERROR boom" \
+	env FORCE_COLOR= CLICOLOR_FORCE= "$LOGTINT" one.log
+expect "CLICOLOR_FORCE=0 does not force a pipe" "ERROR boom" \
+	env CLICOLOR_FORCE=0 "$LOGTINT" one.log
+expect "CLICOLOR_FORCE=0 does not cancel FORCE_COLOR" "$red_error" \
+	env CLICOLOR_FORCE=0 FORCE_COLOR=1 "$LOGTINT" one.log
+expect "NO_COLOR wins over both force variables" "ERROR boom" \
+	env NO_COLOR=1 FORCE_COLOR=1 CLICOLOR_FORCE=1 "$LOGTINT" one.log
+expect "empty NO_COLOR does not disable forced color" "$red_error" \
+	env NO_COLOR= FORCE_COLOR=1 "$LOGTINT" one.log
+expect "--color=never wins over both force variables" "ERROR boom" \
+	env FORCE_COLOR=1 CLICOLOR_FORCE=1 "$LOGTINT" --color=never one.log
 expect "keyword is highlighted" "${ESC}[31mERROR ${ESC}[7mboom${ESC}[27m${ESC}[0m" \
 	"$LOGTINT" --color=always -e boom one.log
 

@@ -43,8 +43,10 @@ static void usage(FILE *out)
 "  -h, --help               show this help and exit\n"
 "  -V, --version            show the version and exit\n"
 "\n"
-"Color is off when output is not a terminal, when NO_COLOR is set, or\n"
-"when TERM is dumb, unless --color=always is given.\n", out);
+"With auto color, a non-empty NO_COLOR turns color off. Otherwise,\n"
+"a non-empty FORCE_COLOR or a non-empty CLICOLOR_FORCE other than 0\n"
+"turns it on, even in a pipe. By default, color needs a terminal and\n"
+"TERM must not be dumb. --color=always and --color=never override this.\n", out);
 }
 
 static int parse_long(const char *s, long *out)
@@ -76,16 +78,21 @@ static int parse_interval(const char *s, struct timespec *ts)
 
 static int want_color(const char *when)
 {
-	const char *no_color, *term;
+	const char *no_color, *force_color, *clicolor_force, *term;
 
 	if (strcmp(when, "always") == 0)
 		return 1;
 	if (strcmp(when, "never") == 0)
 		return 0;
 	no_color = getenv("NO_COLOR");
-	term = getenv("TERM");
 	if (no_color && *no_color)
 		return 0;
+	force_color = getenv("FORCE_COLOR");
+	clicolor_force = getenv("CLICOLOR_FORCE");
+	if ((force_color && *force_color) ||
+	    (clicolor_force && *clicolor_force && strcmp(clicolor_force, "0") != 0))
+		return 1;
+	term = getenv("TERM");
 	if (term && strcmp(term, "dumb") == 0)
 		return 0;
 	return isatty(STDOUT_FILENO);
