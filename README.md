@@ -19,8 +19,8 @@ search for are highlighted.
 - Shows only lines at or above a level (`-l warn`). Indented lines such as
   stack trace frames stay with the entry they belong to.
 - Reads several files at once, naming each line's file, or reads a pipe.
-- Turns color off when the output isn't a terminal, and honors
-  [`NO_COLOR`](https://no-color.org/).
+- Detects terminal colors automatically, with environment overrides for
+  piped output or plain text.
 
 ## Build and install
 
@@ -62,6 +62,13 @@ For non-seekable input such as a pipe, an explicit `-n N` keeps the tail
 in memory until end of input, then applies the filters. With `-f`, pipes
 stream from the beginning instead of waiting for the input to close.
 
+In the default `--color=auto` mode, a non-empty [`NO_COLOR`](https://no-color.org/)
+turns color off. Otherwise a non-empty `FORCE_COLOR` (even `0`), or a
+non-empty `CLICOLOR_FORCE` other than `0`, turns it on, even through a pipe
+or with `TERM=dumb`. With no override, color requires a terminal and
+`TERM` must not be `dumb`. Explicit `--color=always` and `--color=never`
+win over all of these.
+
 ### Examples
 
 Follow an application log and see only problems:
@@ -85,7 +92,7 @@ journalctl -f | logtint -e timeout -x healthcheck
 Page through a colored log:
 
 ```sh
-logtint --color=always app.log | less -R
+FORCE_COLOR=1 logtint app.log | less -R
 ```
 
 ### How levels are found

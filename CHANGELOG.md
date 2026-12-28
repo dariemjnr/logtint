@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `FORCE_COLOR` and `CLICOLOR_FORCE` can enable color through a pipe.
 - `-n` selects the last N lines from a pipe when not following.
 - Demo GIF at the top of the README, and the script that makes it.
 
