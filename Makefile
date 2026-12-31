@@ -5,6 +5,8 @@ VERSION = 0.1.0
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 MANDIR ?= $(PREFIX)/share/man
+BASHCOMPDIR ?= $(PREFIX)/share/bash-completion/completions
+ZSHCOMPDIR ?= $(PREFIX)/share/zsh/site-functions
 
 CC ?= cc
 CFLAGS ?= -O2 -g
@@ -44,14 +46,19 @@ sanitize: clean
 	$(MAKE) test CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
 
 install: logtint
-	mkdir -p $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1
-	cp logtint $(DESTDIR)$(BINDIR)/logtint
-	chmod 755 $(DESTDIR)$(BINDIR)/logtint
-	cp man/logtint.1 $(DESTDIR)$(MANDIR)/man1/logtint.1
-	chmod 644 $(DESTDIR)$(MANDIR)/man1/logtint.1
+	mkdir -p "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(MANDIR)/man1" \
+		"$(DESTDIR)$(BASHCOMPDIR)" "$(DESTDIR)$(ZSHCOMPDIR)"
+	cp logtint "$(DESTDIR)$(BINDIR)/logtint"
+	chmod 755 "$(DESTDIR)$(BINDIR)/logtint"
+	cp man/logtint.1 "$(DESTDIR)$(MANDIR)/man1/logtint.1"
+	chmod 644 "$(DESTDIR)$(MANDIR)/man1/logtint.1"
+	cp completions/logtint.bash "$(DESTDIR)$(BASHCOMPDIR)/logtint"
+	cp completions/_logtint "$(DESTDIR)$(ZSHCOMPDIR)/_logtint"
+	chmod 644 "$(DESTDIR)$(BASHCOMPDIR)/logtint" "$(DESTDIR)$(ZSHCOMPDIR)/_logtint"
 
 uninstall:
-	rm -f $(DESTDIR)$(BINDIR)/logtint $(DESTDIR)$(MANDIR)/man1/logtint.1
+	rm -f "$(DESTDIR)$(BINDIR)/logtint" "$(DESTDIR)$(MANDIR)/man1/logtint.1" \
+		"$(DESTDIR)$(BASHCOMPDIR)/logtint" "$(DESTDIR)$(ZSHCOMPDIR)/_logtint"
 
 clean:
 	rm -f logtint tests/unit src/*.o tests/*.o

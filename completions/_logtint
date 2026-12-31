@@ -1,0 +1,16 @@
+#compdef logtint
+# SPDX-License-Identifier: MIT
+
+_arguments -s -S \
+	'(-f --follow)'{-f,--follow}'[keep reading as files grow]' \
+	'(-n --lines)'{-n+,--lines=}'[start at the last N lines]:number of lines:' \
+	'*'{-e+,--match=}'[show lines containing this word]:word:' \
+	'*'{-x+,--exclude=}'[hide lines containing this word]:word:' \
+	'(-i --ignore-case)'{-i,--ignore-case}'[match words regardless of case]' \
+	'(-l --level)'{-l+,--level=}'[show only this level or higher]:level:(trace debug info notice warn error fatal)' \
+	'--color=-[control color output]:color:(auto always never)' \
+	'(-s --sleep-interval)'{-s+,--sleep-interval=}'[set the interval between file checks]:seconds:' \
+	'(-q --quiet)'{-q,--quiet}'[omit file name prefixes]' \
+	'(- *)'{-h,--help}'[show help]' \
+	'(- *)'{-V,--version}'[show the version]' \
+	'*:log file:_files'
