@@ -33,7 +33,8 @@ static void usage(FILE *out)
 "  -e, --match=WORD         show only lines containing WORD; repeat to\n"
 "                           show lines containing any of the words\n"
 "  -x, --exclude=WORD       hide lines containing WORD; may be repeated\n"
-"  -i, --ignore-case        match WORDs regardless of case\n"
+"  -i, --ignore-case        match words or regular expressions regardless of case\n"
+"  -E, --regex              treat -e and -x as POSIX extended regexes\n"
 "  -l, --level=LEVEL        show only lines at LEVEL or more severe:\n"
 "                           trace, debug, info, notice, warn, error, fatal\n"
 "      --color[=WHEN]       color output: auto (default), always, never\n"
@@ -125,6 +126,7 @@ int main(int argc, char **argv)
 		{ "match",          required_argument, NULL, 'e' },
 		{ "exclude",        required_argument, NULL, 'x' },
 		{ "ignore-case",    no_argument,       NULL, 'i' },
+		{ "regex",          no_argument,       NULL, 'E' },
 		{ "level",          required_argument, NULL, 'l' },
 		{ "color",          optional_argument, NULL, OPT_COLOR },
 		{ "colour",         optional_argument, NULL, OPT_COLOR },
@@ -134,16 +136,16 @@ int main(int argc, char **argv)
 		{ "version",        no_argument,       NULL, 'V' },
 		{ NULL, 0, NULL, 0 }
 	};
-	struct lt_filter filter = { NULL, 0, NULL, 0, 0, LT_LEVEL_NONE };
+	struct lt_filter filter = { .min_level = LT_LEVEL_NONE };
 	struct lt_output out;
 	struct timespec interval = { 0, 250000000L };
 	const char *color_when = "auto";
-	struct lt_source *sources;
-	size_t n_sources, n_open = 0, i;
+	struct lt_source *sources = NULL;
+	size_t n_sources = 0, n_open = 0, i;
 	int follow = 0, quiet = 0, status = 0, opt, have_stdin = 0;
 	long lines = -1;
 
-	while ((opt = getopt_long(argc, argv, "fn:e:x:il:s:qhV", long_opts,
+	while ((opt = getopt_long(argc, argv, "fn:e:x:iEl:s:qhV", long_opts,
 				  NULL)) != -1) {
 		switch (opt) {
 		case 'f':
@@ -152,28 +154,35 @@ int main(int argc, char **argv)
 		case 'n':
 			if (parse_long(optarg, &lines) != 0) {
 				fprintf(stderr, "logtint: invalid number of lines: '%s'\n", optarg);
-				return 2;
+				status = 2;
+				goto cleanup;
 			}
 			break;
 		case 'e':
 		case 'x':
 			if (*optarg == '\0') {
 				fprintf(stderr, "logtint: -%c needs a non-empty word\n", opt);
-				return 2;
+				status = 2;
+				goto cleanup;
 			}
 			if ((opt == 'e' ? add_word(&filter.include, &filter.n_include, optarg)
 					: add_word(&filter.exclude, &filter.n_exclude, optarg)) != 0) {
 				perror("logtint");
-				return 2;
+				status = 2;
+				goto cleanup;
 			}
 			break;
 		case 'i':
 			filter.ignore_case = 1;
 			break;
+		case 'E':
+			filter.regex = 1;
+			break;
 		case 'l':
 			if (lt_parse_level(optarg, &filter.min_level) != 0) {
 				fprintf(stderr, "logtint: unknown level: '%s'\n", optarg);
-				return 2;
+				status = 2;
+				goto cleanup;
 			}
 			break;
 		case OPT_COLOR:
@@ -182,13 +191,15 @@ int main(int argc, char **argv)
 			    strcmp(color_when, "always") != 0 &&
 			    strcmp(color_when, "never") != 0) {
 				fprintf(stderr, "logtint: --color must be auto, always or never\n");
-				return 2;
+				status = 2;
+				goto cleanup;
 			}
 			break;
 		case 's':
 			if (parse_interval(optarg, &interval) != 0) {
 				fprintf(stderr, "logtint: invalid sleep interval: '%s'\n", optarg);
-				return 2;
+				status = 2;
+				goto cleanup;
 			}
 			break;
 		case 'q':
@@ -196,14 +207,20 @@ int main(int argc, char **argv)
 			break;
 		case 'h':
 			usage(stdout);
-			return 0;
+			goto cleanup;
 		case 'V':
 			printf("logtint %s\n", LT_VERSION);
-			return 0;
+			goto cleanup;
 		default:
 			usage(stderr);
-			return 2;
+			status = 2;
+			goto cleanup;
 		}
+	}
+
+	if (lt_filter_compile(&filter, stderr) != 0) {
+		status = 2;
+		goto cleanup;
 	}
 
 	if (follow && lines < 0)
@@ -213,7 +230,8 @@ int main(int argc, char **argv)
 	sources = calloc(n_sources, sizeof(*sources));
 	if (!sources) {
 		perror("logtint");
-		return 2;
+		status = 2;
+		goto cleanup;
 	}
 	for (i = 0; i < n_sources; i++) {
 		const char *path = optind < argc ? argv[optind + (int)i] : "-";
@@ -221,7 +239,8 @@ int main(int argc, char **argv)
 		if (strcmp(path, "-") == 0) {
 			if (have_stdin) {
 				fprintf(stderr, "logtint: standard input given more than once\n");
-				return 2;
+				status = 2;
+				goto cleanup;
 			}
 			have_stdin = 1;
 			path = NULL;
@@ -275,16 +294,22 @@ int main(int argc, char **argv)
 			lt_source_check(src, &out);
 			active = 1;
 		}
-		if (fflush(stdout) != 0 || ferror(stdout))
-			return 1;
+		if (fflush(stdout) != 0 || ferror(stdout)) {
+			status = 1;
+			break;
+		}
 		if (!active)
 			break;
 		sleep_for(&interval);
 	}
 
-	for (i = 0; i < n_sources; i++)
-		lt_source_close(&sources[i]);
+cleanup:
+	if (sources) {
+		for (i = 0; i < n_sources; i++)
+			lt_source_close(&sources[i]);
+	}
 	free(sources);
+	lt_filter_free_regex(&filter);
 	free(filter.include);
 	free(filter.exclude);
 

@@ -6,7 +6,8 @@ _arguments -s -S \
 	'(-n --lines)'{-n+,--lines=}'[start at the last N lines]:number of lines:' \
 	'*'{-e+,--match=}'[show lines containing this word]:word:' \
 	'*'{-x+,--exclude=}'[hide lines containing this word]:word:' \
-	'(-i --ignore-case)'{-i,--ignore-case}'[match words regardless of case]' \
+	'(-i --ignore-case)'{-i,--ignore-case}'[match words or regular expressions regardless of case]' \
+	'(-E --regex)'{-E,--regex}'[treat match and exclude patterns as POSIX extended regular expressions]' \
 	'(-l --level)'{-l+,--level=}'[show only this level or higher]:level:(trace debug info notice warn error fatal)' \
 	'--color=-[control color output]:color:(auto always never)' \
 	'(-s --sleep-interval)'{-s+,--sleep-interval=}'[set the interval between file checks]:seconds:' \

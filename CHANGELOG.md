@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `-E` / `--regex` opts into POSIX extended regular expressions for include and exclude filters, with case folding and match highlighting.
 - Bash and zsh completions for options, levels, colors and file names.
 - `FORCE_COLOR` and `CLICOLOR_FORCE` can enable color through a pipe.
 - `-n` selects the last N lines from a pipe when not following.

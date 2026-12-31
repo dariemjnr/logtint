@@ -82,6 +82,8 @@ if command -v bash >/dev/null 2>&1; then
 		' bash "$compdir/logtint.bash" "$@"
 	}
 	expect "complete a long option" "--level" complete_words --le
+	expect "complete the regex option" "--regex" complete_words --re
+	expect "complete the short regex option" "-E" complete_words -E
 	expect "complete a level" "warn" complete_words -l wa
 	expect "complete split color value" "never" complete_words --color = ne
 	expect "complete unsplit color value" "--color=always" complete_words --color=alw
@@ -160,6 +162,65 @@ expect "-l warn keeps warnings, errors and their stack trace" \
     at main (main.c:10)" \
 	"$LOGTINT" -l warn app.log
 expect "-l error" "$(sed -n '4,6p' app.log)" "$LOGTINT" --level=ERROR app.log
+
+# --- regular expressions ------------------------------------------------
+printf 'timeout\nrefused\nTIMEOUT\nuser=123 user=4\nuser=abc\nfoo foo\ntimeout|refused\n' > regex.log
+expect "-e remains a literal without -E" 'timeout|refused' \
+	"$LOGTINT" -e 'timeout|refused' regex.log
+expect_status "valid regex exits 0" 0 "$LOGTINT" -E -e 'timeout|refused' regex.log
+expect "-E selects ERE alternations" 'timeout
+refused
+timeout|refused' "$LOGTINT" -e 'timeout|refused' -E regex.log
+expect "--regex and -i apply regardless of option order" 'timeout
+TIMEOUT
+timeout|refused' "$LOGTINT" -e 'timeout' --regex -i regex.log
+expect "regex excludes win over regex includes" 'timeout' \
+	"$LOGTINT" -E -e 'timeout|refused' -x 'refus.*' regex.log
+expect "exclude-only regex keeps the rest" "$(grep -v '^user=' regex.log)" \
+	"$LOGTINT" -E -x '^user=' regex.log
+expect "regex matches numbers, not literal metacharacters" 'user=123 user=4' \
+	"$LOGTINT" -E -e 'user=[0-9]+' regex.log
+expect "regex highlights the longest match at each offset" \
+	"${ESC}[7muser=123${ESC}[27m ${ESC}[7muser=4${ESC}[27m${ESC}[0m" \
+	"$LOGTINT" -E --color=always -e 'user' -e 'user=[0-9]+' -x 'abc' regex.log
+expect "ignore-case applies to exclude regex too" '' \
+	"$LOGTINT" -E -i -e 'timeout' -x '^timeout' regex.log
+printf 'TIMEOUT\n' > upper.log
+expect "case-insensitive regex highlights original text" \
+	"${ESC}[7mTIMEOUT${ESC}[27m${ESC}[0m" \
+	"$LOGTINT" -E -i --color=always -e 'timeout' upper.log
+expect "anchored regex does not match each remaining suffix" \
+	"${ESC}[7mfoo${ESC}[27m foo${ESC}[0m" \
+	"$LOGTINT" -E --color=always -e '^foo' regex.log
+printf 'x word word\n' > zero.log
+expect "zero-length match keeps line but highlights no empty range" \
+	"x word word${ESC}[0m" "$LOGTINT" -E --color=always -e '^' zero.log
+expect "empty match does not hide later nonempty matches" \
+	"x ${ESC}[7mword${ESC}[27m ${ESC}[7mword${ESC}[27m${ESC}[0m" \
+	"$LOGTINT" -E --color=always -e 'z*|word' zero.log
+printf 'foo\nbar\r\nlast' > regex-boundaries.log
+expect "regex anchors respect line boundaries and CRLF" 'bar' \
+	"$LOGTINT" -E -e '^bar$' regex-boundaries.log
+expect "regex anchors respect unterminated last line" 'last' \
+	"$LOGTINT" -E -e 'last$' regex-boundaries.log
+printf 'first\n\nlast\n' | "$LOGTINT" -E -e '^$' > actual
+printf '\n' > expected
+if cmp -s actual expected; then ok; else not_ok "regex matches blank line"; fi
+# Exactly fills one 64 KiB read chunk, including no trailing newline.
+awk 'BEGIN {for (i=0;i<65533;i++) printf "a"; printf "end"}' > regex-long.log
+"$LOGTINT" -E -e 'end$' regex-long.log > actual
+cat regex-long.log > expected
+printf '\n' >> expected
+if cmp -s actual expected; then ok; else not_ok "regex on a full unterminated input buffer"; fi
+expect_status "invalid regex exits 2" 2 "$LOGTINT" -E -e '(' regex.log
+expect_status "invalid exclude regex exits 2" 2 "$LOGTINT" -e timeout -E -x '(' regex.log
+"$LOGTINT" -E -e 'valid' -x 'valid' -x '(' missing.log > actual 2> "$TMP/stderr"
+status=$?
+if [ "$status" -eq 2 ] && [ ! -s actual ] &&
+	grep -q "regular expression" "$TMP/stderr" &&
+	! grep -q 'missing.log' "$TMP/stderr"; then ok; else
+	not_ok "invalid regex is reported before input is opened" "$(cat "$TMP/stderr")"
+fi
 
 # --- lines --------------------------------------------------------------
 expect "-n 2" "$(tail -n 2 app.log)" "$LOGTINT" -n 2 app.log
