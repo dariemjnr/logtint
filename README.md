@@ -33,8 +33,12 @@ sudo make install                 # installs to /usr/local
 make install PREFIX=$HOME/.local  # or install for yourself only
 ```
 
-`make install` copies the `logtint` binary and its man page. `make uninstall`
-removes them. `DESTDIR` is supported for packaging.
+`make install` copies the binary, man page, and Bash and zsh completions. With
+bash-completion or zsh's `compinit` enabled, press Tab to complete options,
+levels, colors and file names. For a custom prefix, source the installed
+`share/bash-completion/completions/logtint` in Bash, or add the installed
+`share/zsh/site-functions` directory to `fpath` before running `compinit`.
+`make uninstall` removes these files. `DESTDIR` is supported for packaging.
 
 ## Usage
 

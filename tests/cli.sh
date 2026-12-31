@@ -67,6 +67,32 @@ wait_for() {
 	return 1
 }
 
+# Completion scripts are optional: exercise them when the shell is available.
+compdir=$(dirname "$0")/../completions
+if command -v bash >/dev/null 2>&1; then
+	complete_words() {
+		bash --noprofile --norc -c '
+			source "$1" || exit; shift
+			COMP_WORDS=(logtint "$@")
+			COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+			# compopt only has a Readline context during interactive completion.
+			compopt() { :; }
+			_logtint
+			printf "%s\n" "${COMPREPLY[@]}"
+		' bash "$compdir/logtint.bash" "$@"
+	}
+	expect "complete a long option" "--level" complete_words --le
+	expect "complete a level" "warn" complete_words -l wa
+	expect "complete split color value" "never" complete_words --color = ne
+	expect "complete unsplit color value" "--color=always" complete_words --color=alw
+	expect "no color values for a separate word" "" complete_words --color ne
+	expect "complete another option after bare --color" "--level" complete_words --color --le
+	expect "do not complete options after --" "" complete_words -- --le
+fi
+if command -v zsh >/dev/null 2>&1; then
+	expect_status "zsh completion syntax" 0 zsh -fn "$compdir/_logtint"
+fi
+
 cd "$TMP" || exit 1
 
 cat > app.log <<'LOG'
