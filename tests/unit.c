@@ -87,8 +87,9 @@ static void test_filter(void)
 {
 	const char *inc[] = { "db", "cache" };
 	const char *exc[] = { "healthcheck" };
-	struct lt_filter f = { inc, 2, exc, 1, 1, LT_LEVEL_NONE };
-	struct lt_filter none = { NULL, 0, NULL, 0, 0, LT_LEVEL_NONE };
+	struct lt_filter f = { .include = inc, .n_include = 2, .exclude = exc,
+				.n_exclude = 1, .ignore_case = 1, .min_level = LT_LEVEL_NONE };
+	struct lt_filter none = { .min_level = LT_LEVEL_NONE };
 	const char *a = "ERROR DB timeout";
 	const char *b = "INFO cache warm";
 	const char *c = "INFO healthcheck db ok";
@@ -107,6 +108,48 @@ static void test_filter(void)
 	CHECK(lt_filter_match(&none, a, strlen(a), LT_LEVEL_ERROR));
 	CHECK(!lt_filter_match(&none, b, strlen(b), LT_LEVEL_INFO));
 	CHECK(!lt_filter_match(&none, d, strlen(d), LT_LEVEL_NONE));
+}
+
+static void test_regex_filter(void)
+{
+	const char *inc[] = { "user=[0-9]+", "^keep$" };
+	const char *exc[] = { "ignore|skip" };
+	struct lt_filter f = { .include = inc, .n_include = 2, .exclude = exc,
+			       .n_exclude = 1, .ignore_case = 1,
+			       .min_level = LT_LEVEL_NONE, .regex = 1 };
+	const char *line = "USER=123 USER=4";
+	const char *excluded = "skip user=123";
+	size_t len = 0;
+	FILE *err = tmpfile();
+
+	CHECK(err != NULL);
+	if (!err)
+		return;
+	if (lt_filter_compile(&f, err) != 0) {
+		CHECK(0);
+		fclose(err);
+		return;
+	}
+	CHECK(lt_filter_match(&f, line, strlen(line), LT_LEVEL_NONE));
+	CHECK(lt_filter_match(&f, "KEEP", 4, LT_LEVEL_NONE));
+	CHECK(!lt_filter_match(&f, excluded, strlen(excluded), LT_LEVEL_NONE));
+	CHECK(!lt_filter_match(&f, "USER=abc", 8, LT_LEVEL_NONE));
+	CHECK(lt_filter_next_match(&f, line, strlen(line), 0, &len) == line);
+	CHECK(len == 8);
+	CHECK(lt_filter_next_match(&f, line, strlen(line), 8, &len) == line + 9);
+	CHECK(len == 6);
+	/* A compiled pattern is not parsed again for each line. */
+	inc[0] = "(";
+	CHECK(lt_filter_match(&f, line, strlen(line), LT_LEVEL_NONE));
+	lt_filter_free_regex(&f);
+	CHECK(f.include_regex == NULL && f.exclude_regex == NULL);
+	/* Failing to compile a later pattern releases previously compiled ones. */
+	inc[0] = "valid";
+	exc[0] = "(";
+	CHECK(lt_filter_compile(&f, err) != 0);
+	CHECK(f.include_regex == NULL && f.exclude_regex == NULL);
+	lt_filter_free_regex(&f);
+	fclose(err);
 }
 
 /* Render a line into a string with open_memstream. */
@@ -137,8 +180,9 @@ static void check_render(int line, const char *got, const char *want)
 static void test_output(void)
 {
 	const char *inc[] = { "disk", "full disk" };
-	struct lt_filter f = { inc, 2, NULL, 0, 1, LT_LEVEL_NONE };
-	struct lt_filter none = { NULL, 0, NULL, 0, 0, LT_LEVEL_NONE };
+	struct lt_filter f = { .include = inc, .n_include = 2, .ignore_case = 1,
+				.min_level = LT_LEVEL_NONE };
+	struct lt_filter none = { .min_level = LT_LEVEL_NONE };
 	char *s;
 
 	s = render(NULL, "ERROR disk full", LT_LEVEL_ERROR, &none, 0);
@@ -234,6 +278,7 @@ int main(void)
 	test_parse_level();
 	test_find();
 	test_filter();
+	test_regex_filter();
 	test_output();
 	test_last_lines();
 

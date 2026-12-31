@@ -34,7 +34,7 @@ _logtint()
 		--color) values=$colors ;;
 		*)
 			[[ $cur == -* ]] || return 0
-			values='-f --follow -n --lines -e --match -x --exclude -i --ignore-case
+			values='-f --follow -n --lines -e --match -x --exclude -i --ignore-case -E --regex
 				-l --level --color= -s --sleep-interval -q --quiet -h --help -V --version'
 			;;
 	esac

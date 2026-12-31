@@ -109,12 +109,17 @@ fail:
 }
 
 static void emit_line(struct lt_source *src, const struct lt_output *o,
-		      const char *line, size_t len)
+		      char *line, size_t len)
 {
 	enum lt_level level;
+	char delimiter;
 
 	if (len > 0 && line[len - 1] == '\r')
 		len--;
+
+	/* A POSIX regex must not read past the end of this line. */
+	delimiter = line[len];
+	line[len] = '\0';
 
 	level = lt_detect_level(line, len);
 	if (level == LT_LEVEL_NONE) {
@@ -131,15 +136,16 @@ static void emit_line(struct lt_source *src, const struct lt_output *o,
 	if (lt_filter_match(o->filter, line, len, level))
 		lt_write_line(o->out, o->show_prefix ? src->label : NULL, line,
 			      len, level, o->filter, o->color);
+	line[len] = delimiter;
 }
 
 static int append(struct lt_source *src, const char *data, size_t n)
 {
-	if (src->len + n > src->cap) {
+	if (src->len + n + 1 > src->cap) {
 		size_t cap = src->cap ? src->cap : 4096;
 		char *p;
 
-		while (cap < src->len + n)
+		while (cap < src->len + n + 1)
 			cap *= 2;
 		p = realloc(src->buf, cap);
 		if (!p)
@@ -149,6 +155,7 @@ static int append(struct lt_source *src, const char *data, size_t n)
 	}
 	memcpy(src->buf + src->len, data, n);
 	src->len += n;
+	src->buf[src->len] = '\0';
 	return 0;
 }
 
@@ -177,6 +184,7 @@ static int consume(struct lt_source *src, const struct lt_output *o,
 	if (start > 0) {
 		memmove(src->buf, src->buf + start, src->len - start);
 		src->len -= start;
+		src->buf[src->len] = '\0';
 	}
 	return 0;
 }

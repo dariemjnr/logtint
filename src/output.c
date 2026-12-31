@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "output.h"
 
-#include <string.h>
-
 #define SGR_RESET       "\033[0m"
 #define SGR_PREFIX      "\033[35m"
 #define SGR_HIGHLIGHT   "\033[7m"
@@ -23,28 +21,6 @@ const char *lt_level_color(enum lt_level level)
 	return "";
 }
 
-/* Find the earliest match of any include word, so overlapping words work. */
-static const char *next_match(const struct lt_filter *f, const char *s,
-			      size_t len, size_t *match_len)
-{
-	const char *best = NULL;
-	size_t i;
-
-	for (i = 0; i < f->n_include; i++) {
-		size_t nlen = strlen(f->include[i]);
-		const char *m;
-
-		if (nlen == 0)
-			continue;
-		m = lt_find(s, len, f->include[i], nlen, f->ignore_case);
-		if (m && (!best || m < best || (m == best && nlen > *match_len))) {
-			best = m;
-			*match_len = nlen;
-		}
-	}
-	return best;
-}
-
 static void write_highlighted(FILE *out, const char *line, size_t len,
 			      const struct lt_filter *f)
 {
@@ -53,7 +29,9 @@ static void write_highlighted(FILE *out, const char *line, size_t len,
 
 	while (p < end) {
 		size_t mlen = 0;
-		const char *m = f ? next_match(f, p, (size_t)(end - p), &mlen) : NULL;
+		const char *m = f ? lt_filter_next_match(f, line, len,
+							(size_t)(p - line), &mlen)
+				  : NULL;
 
 		if (!m) {
 			fwrite(p, 1, (size_t)(end - p), out);

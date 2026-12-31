@@ -55,7 +55,16 @@ Hide lines that contain
 May be given more than once.
 .TP
 .BR \-i ", " \-\-ignore\-case
-Match words without regard to case (ASCII letters only).
+Match words or regular expressions without regard to case (ASCII letters only).
+.TP
+.BR \-E ", " \-\-regex
+Treat every
+.BR \-e " and " \-x
+argument as a POSIX extended regular expression rather than literal text.
+Compile expressions before reading input; an invalid expression reports an
+error and exits with status 2. With color on, nonempty include matches are
+shown in reverse video. Empty matches still select or exclude lines but are
+not highlighted.
 .TP
 .BR \-l ", " \-\-level =\fILEVEL\fR
 Show only lines at
@@ -124,6 +133,9 @@ Follow the file, showing only warnings and worse.
 .TP
 .B journalctl \-f | logtint \-e timeout \-x healthcheck
 Color a stream, showing only lines with "timeout" and hiding health checks.
+.TP
+.B logtint \-E \-i \-e 'timeout|refused|user=[0-9]+' app.log
+Match and highlight regular expressions, ignoring case.
 .SH SEE ALSO
 .BR tail (1),
 .BR grep (1),

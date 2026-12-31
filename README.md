@@ -15,7 +15,7 @@ search for are highlighted.
 - Follows files as they grow (`-f`), and keeps going when a file is truncated
   or rotated.
 - Shows only lines with certain words (`-e`), hides lines with others (`-x`),
-  and highlights the matched words.
+  and highlights the matched text. Use `-E` for POSIX extended regular expressions.
 - Shows only lines at or above a level (`-l warn`). Indented lines such as
   stack trace frames stay with the entry they belong to.
 - Reads several files at once, naming each line's file, or reads a pipe.
@@ -54,7 +54,8 @@ With no file, or when the file is `-`, logtint reads standard input.
 | `-n`, `--lines=N` | Start at the last N lines (default: whole file, or 10 with `-f`) |
 | `-e`, `--match=WORD` | Show only lines containing WORD; repeat for "any of these" |
 | `-x`, `--exclude=WORD` | Hide lines containing WORD; may be repeated |
-| `-i`, `--ignore-case` | Match words regardless of case |
+| `-i`, `--ignore-case` | Match words or regular expressions regardless of case |
+| `-E`, `--regex` | Treat all `-e` and `-x` arguments as POSIX extended regular expressions |
 | `-l`, `--level=LEVEL` | Show only LEVEL or more severe: trace, debug, info, notice, warn, error, fatal |
 | `--color[=WHEN]` | `auto` (default), `always` or `never` |
 | `-s`, `--sleep-interval=S` | With `-f`, check files every S seconds (default 0.25) |
@@ -65,6 +66,13 @@ With no file, or when the file is `-`, logtint reads standard input.
 For non-seekable input such as a pipe, an explicit `-n N` keeps the tail
 in memory until end of input, then applies the filters. With `-f`, pipes
 stream from the beginning instead of waiting for the input to close.
+
+By default, `-e` and `-x` match literal text. With `-E`, they accept POSIX
+extended regular expressions (EREs), compiled once before reading any input.
+The same include/exclude and `-i` rules apply. With color on, nonempty
+matches of the include expressions are highlighted; expressions that match
+an empty string still filter lines but don't highlight zero-width matches.
+An invalid expression is reported as a usage error (exit status 2).
 
 In the default `--color=auto` mode, a non-empty [`NO_COLOR`](https://no-color.org/)
 turns color off. Otherwise a non-empty `FORCE_COLOR` (even `0`), or a
@@ -91,6 +99,12 @@ Color the output of another program, keep timeouts and hide health checks:
 
 ```sh
 journalctl -f | logtint -e timeout -x healthcheck
+```
+
+Use an extended regular expression to highlight several kinds of errors:
+
+```sh
+logtint -E -i -e 'timeout|refused|user=[0-9]+' -x '^healthcheck' app.log
 ```
 
 Page through a colored log:
@@ -126,7 +140,6 @@ starts with a space or tab takes the level of the line above it.
 
 These are known gaps in version 0.1, and good places to start contributing:
 
-- Keywords are plain text; there are no regular expressions yet.
 - A file that doesn't exist when logtint starts is skipped rather than waited
   for (like `tail -F --retry`).
 - Level words are fixed; there is no config file for custom formats.
